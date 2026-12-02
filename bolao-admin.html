@@ -789,7 +789,7 @@ function eventCard(id, ev) {
         <label class="chip tg"><input type="checkbox" data-i="${i}" data-k="main"> ⭐ Principal</label>
         <span class="seg"><button type="button" class="chip" data-set="rounds" data-v="3">3R</button><button type="button" class="chip" data-set="rounds" data-v="5">5R</button></span>
         <select class="mini" data-i="${i}" data-k="cat"><option value="">Categoria…</option>${CATS.map(c => `<option>${c}</option>`).join('')}</select>
-        <span class="tm" title="Horário da luta (Brasília): os palpites dela fecham nessa hora">🕐<input type="time" class="time" data-i="${i}" data-k="t"></span></div>
+        <span class="tm" title="Horário da luta (Brasília): os palpites dela fecham nessa hora">🕐<input type="time" class="time" data-i="${i}" data-k="t"></span><button type="button" class="xbtn dangerx" data-delfight="${i}" title="Tirar esta luta do evento">🗑️ Excluir luta</button></div>
       <div class="duo">
         <div class="side" data-side="a"><div class="face" data-face="a" data-i="${i}" title="Foto de ${esc(f.a)}">📷</div><b class="fname">${esc(f.a)}</b><button type="button" class="xbtn" data-swap="a" data-i="${i}" title="Trocar este lutador (ex.: substituto)">✏️ Trocar</button>
           <div class="sbtn"><button type="button" class="wbtn" data-set="w" data-v="a">🏆 Venceu</button><button type="button" class="dbtn" data-set="dog" data-v="a" title="Marcar como zebra (+2 pra quem acertar)">ZEBRA</button></div></div>
@@ -892,6 +892,21 @@ function eventCard(id, ev) {
     out.innerHTML = (ok.length ? `✅ Marquei ${ok.length}: ${ok.map(esc).join(', ')}.` : '') + (miss.length ? ` <span style="color:#ff8e86">Não achei: ${miss.map(esc).join(', ')}.</span>` : '') + (dup.length ? ` <span style="color:#f2c94c">Nome igual em mais de uma luta (use o nome completo): ${dup.map(esc).join(', ')}.</span>` : '') + (ok.length ? ' Depois é só Salvar.' : '');
   };
   // v5.49: trocar lutador (substituto de última hora). O id da luta continua o mesmo: palpites feitos nesse lado passam pro novo nome.
+  // excluir uma luta do evento (luta caiu e não vai ter substituto)
+  el.querySelectorAll('[data-delfight]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.delfight, f = ev.fights[i]; if (!f) return;
+    if (!el.querySelector('[data-unsaved]').hidden && !confirm('Este card tem mudanças não salvas, que vão se perder. Continuar mesmo assim?')) return;
+    if (!confirm(`Excluir ${f.a} x ${f.b} do evento?\n\nOs palpites dessa luta deixam de contar. Se ela só mudou de adversário, use ✏️ Trocar.\n(Pra marcar que a luta foi cancelada no meio do evento, use 🚫 Cancelada.)`)) return;
+    const fights = ev.fights.filter((x, k) => k !== i);
+    if (!fights.length) return alert('O evento precisa de pelo menos 1 luta. Pra tirar tudo, use 🗑️ Apagar evento.');
+    if (i === 0 && fights[0]) { fights[0] = Object.assign({}, fights[0], { main: true }); }
+    b.disabled = true;
+    try {
+      await db.collection('bolao').doc(id).set({ fights, locks: locksOf(ev.date, fights), ...lockLists(locksOf(ev.date, fights)) }, { merge: true });
+      say(`Luta ${f.a} x ${f.b} excluída.` + (f.w ? ' Ela tinha resultado: abra o evento e clique em 🔄 Recalcular ranking.' : ''));
+      setOpen(id, true); loadEvents();
+    } catch (e) { b.disabled = false; alert('Não excluí: ' + e.message); }
+  });
   el.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => {
     const i = +b.dataset.i, side = b.dataset.swap, f = ev.fights[i], velho = f[side];
     const novo = (prompt(`Trocar ${velho} por quem?\n\nAtenção: quem já palpitou em ${velho} nessa luta passa a ter o palpite no novo lutador. Se a luta mudou muito, avise a galera.`, '') || '').trim().replace(/\s+/g, ' ');
