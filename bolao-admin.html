@@ -603,6 +603,14 @@ function eventCard(id, ev) {
     <p class="muted donehint" data-donehint hidden>✅ Ao salvar como <b>Encerrado</b>, este evento sai daqui e vai pra lista compacta de Encerrados (os jogadores veem só o resumo).</p>
     <img class="poster" data-poster alt="" hidden>
     <div class="evinfo"><span>🔒 Palpites fecham <b>${esc(fmtBrt(ev.lock))}</b></span><span>🥊 ${F0.length} lutas</span></div>
+    <details class="evset" data-edbox><summary>✏️ Editar evento <span class="muted">nome, data, fechamento, lutas (adicionar, tirar, mudar a ordem)</span></summary>
+    <div class="row"><div class="grow"><label>Nome do evento</label><input data-ed="name" maxlength="80"></div></div>
+    <div class="row"><div class="grow"><label>Data do evento</label><input type="date" data-ed="date"></div><div class="grow"><label>Palpites fecham em (horário de Brasília)</label><input type="datetime-local" data-ed="lock"></div></div>
+    <label>Lutas: uma por linha, "Lutador A x Lutador B", a de cima é a principal. Mude a ordem, apague ou acrescente linhas.</label>
+    <textarea data-ed="fights" rows="8"></textarea>
+    <p class="muted">Luta que continuar com os mesmos dois nomes mantém tudo: resultado, palpites, fotos, horário, zebra. Linha nova vira luta nova (sem palpites).
+    Pra trocar só um lutador mantendo os palpites, use o botão <b>✏️ Trocar</b> no card da luta.</p>
+    <div class="row"><button data-act="edsave">💾 Salvar edição</button><span class="muted grow" data-edout></span></div></details>
     <details class="evset"><summary>⚙️ Ajustes do card <span class="muted">arte, horários em sequência, imagem dos stories, prazo dos pontos</span></summary>
     <div class="row"><span class="muted">📸 Card principal (vai na imagem dos stories): as primeiras</span><input type="number" data-k="mc" min="1" max="15" value="${ev.mc || 5}" style="width:70px!important"><span class="muted">lutas</span></div>
     <div class="row"><span class="muted">⏳ Prometo os pontos em até</span><input type="number" data-k="resH" min="1" max="72" value="${ev.resH || 12}" style="width:70px!important"><span class="muted">horas depois da última luta (aparece pro jogador no app)</span></div>
@@ -619,10 +627,10 @@ function eventCard(id, ev) {
         <select class="mini" data-i="${i}" data-k="cat"><option value="">Categoria…</option>${CATS.map(c => `<option>${c}</option>`).join('')}</select>
         <span class="tm" title="Horário da luta (Brasília): os palpites dela fecham nessa hora">🕐<input type="time" class="time" data-i="${i}" data-k="t"></span></div>
       <div class="duo">
-        <div class="side" data-side="a"><div class="face" data-face="a" data-i="${i}" title="Foto de ${esc(f.a)}">📷</div><b class="fname">${esc(f.a)}</b>
+        <div class="side" data-side="a"><div class="face" data-face="a" data-i="${i}" title="Foto de ${esc(f.a)}">📷</div><b class="fname">${esc(f.a)}</b><button type="button" class="xbtn" data-swap="a" data-i="${i}" title="Trocar este lutador (ex.: substituto)">✏️ Trocar</button>
           <div class="sbtn"><button type="button" class="wbtn" data-set="w" data-v="a">🏆 Venceu</button><button type="button" class="dbtn" data-set="dog" data-v="a" title="Marcar como zebra (+2 pra quem acertar)">ZEBRA</button></div></div>
         <div class="mid"><span class="vsx">VS</span><button type="button" class="xbtn" data-set="w" data-v="d">🤝 Empate</button><button type="button" class="xbtn" data-set="w" data-v="nc">🚫 Cancelada</button></div>
-        <div class="side" data-side="b"><div class="face" data-face="b" data-i="${i}" title="Foto de ${esc(f.b)}">📷</div><b class="fname">${esc(f.b)}</b>
+        <div class="side" data-side="b"><div class="face" data-face="b" data-i="${i}" title="Foto de ${esc(f.b)}">📷</div><b class="fname">${esc(f.b)}</b><button type="button" class="xbtn" data-swap="b" data-i="${i}" title="Trocar este lutador (ex.: substituto)">✏️ Trocar</button>
           <div class="sbtn"><button type="button" class="wbtn" data-set="w" data-v="b">🏆 Venceu</button><button type="button" class="dbtn" data-set="dog" data-v="b" title="Marcar como zebra (+2 pra quem acertar)">ZEBRA</button></div></div>
       </div>
       <div class="how"><span class="seg">${Object.entries({ ko: '👊 Nocaute', sub: '🔒 Finalização', dec: '⚖️ Decisão' }).map(([k, v]) => `<button type="button" class="chip" data-set="m" data-v="${k}">${v}</button>`).join('')}</span>
@@ -715,6 +723,50 @@ function eventCard(id, ev) {
     if (ok.length) { dirty(); paintW(); }
     out.innerHTML = (ok.length ? `✅ Marquei ${ok.length}: ${ok.map(esc).join(', ')}.` : '') + (miss.length ? ` <span style="color:#ff8e86">Não achei: ${miss.map(esc).join(', ')}.</span>` : '') + (dup.length ? ` <span style="color:#f2c94c">Nome igual em mais de uma luta (use o nome completo): ${dup.map(esc).join(', ')}.</span>` : '') + (ok.length ? ' Depois é só Salvar.' : '');
   };
+  // v5.49: trocar lutador (substituto de última hora). O id da luta continua o mesmo: palpites feitos nesse lado passam pro novo nome.
+  el.querySelectorAll('[data-swap]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i, side = b.dataset.swap, f = ev.fights[i], velho = f[side];
+    const novo = (prompt(`Trocar ${velho} por quem?\n\nAtenção: quem já palpitou em ${velho} nessa luta passa a ter o palpite no novo lutador. Se a luta mudou muito, avise a galera.`, '') || '').trim().replace(/\s+/g, ' ');
+    if (!novo || novo === velho) return;
+    if (novo.length > 40) return alert('Nome grande demais (máx. 40 letras).');
+    f[side] = novo; b.previousElementSibling.textContent = novo;
+    const face = el.querySelector(`[data-face="${side}"][data-i="${i}"]`); if (face) face.title = 'Foto de ' + novo;
+    img.fights[i]['img' + side.toUpperCase()] = ''; // a foto era do lutador antigo
+    const dog = el.querySelector(`[data-i="${i}"][data-k="dog"]`); if (dog && dog.value === side) dog.value = ''; // zebra era do antigo
+    dirty(); paint(); paintW();
+  });
+  // v5.49: editar o evento (nome, data, fechamento e a lista de lutas)
+  { const q = k => el.querySelector(`[data-ed="${k}"]`), pad = n => String(n).padStart(2, '0');
+    const loc = ms => { if (!ms) return ''; const d = new Date(ms - 3 * 36e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+    q('name').value = ev.name || ''; q('date').value = loc(ev.date).slice(0, 10); q('lock').value = loc(ev.lock);
+    q('fights').value = (ev.fights || []).map(f => `${f.a} x ${f.b}`).join('\n');
+    el.querySelector('[data-act="edsave"]').onclick = async () => {
+      const out = el.querySelector('[data-edout]'), name = q('name').value.trim(), date = q('date').value, lock = brt(q('lock').value);
+      if (!name || !date || !lock) return out.textContent = 'Preencha nome, data e quando os palpites fecham.';
+      const linhas = parseFights0(q('fights').value);
+      if (!linhas.length || linhas.includes(null)) return out.textContent = 'Confira as lutas: uma por linha, "Lutador A x Lutador B".';
+      const key = (a, b) => [a, b].map(x => x.toLowerCase().trim()).sort().join('|'), velhas = {};
+      (ev.fights || []).forEach(f => { velhas[key(f.a, f.b)] = f; });
+      let maxId = Math.max(0, ...(ev.fights || []).map(f => +String(f.id).replace(/\D/g, '') || 0));
+      const usadas = new Set();
+      const fights = linhas.map((l, i) => {
+        const k = key(l.a, l.b), v = velhas[k];
+        if (v && !usadas.has(k)) { usadas.add(k); const o = Object.assign({}, v); if (o.a.toLowerCase().trim() !== l.a.toLowerCase().trim()) { // invertida: troca os lados junto
+            o.a = v.b; o.b = v.a; for (const c of ['w', 'dog']) if (o[c] === 'a') o[c] = 'b'; else if (o[c] === 'b') o[c] = 'a'; }
+          if (l.t) o.t = l.t; return o; }
+        const o = { id: 'f' + (++maxId), a: l.a, b: l.b, main: i < 2, rounds: i === 0 ? 5 : 3 }; if (l.t) o.t = l.t; return o; });
+      const tiradas = (ev.fights || []).filter(f => !usadas.has(key(f.a, f.b)));
+      if (tiradas.length && !confirm(`Vou tirar do evento: ${tiradas.map(f => f.a + ' x ' + f.b).join(', ')}.\nOs palpites dessas lutas deixam de contar. Continuar?`)) return;
+      const d0 = brt(date + 'T12:00');
+      out.textContent = 'Salvando…';
+      try {
+        await db.collection('bolao').doc(id).set({ name, date: d0, lock, season: date.slice(0, 7), fights, locks: locksOf(d0, fights), ...lockLists(locksOf(d0, fights)) }, { merge: true });
+        const teveRes = tiradas.some(f => f.w);
+        out.textContent = '✅ Evento atualizado.' + (teveRes ? ' Uma luta tirada tinha resultado: clique em 🔄 Recalcular ranking.' : '');
+        setTimeout(loadEvents, teveRes ? 2500 : 600);
+      } catch (e) { out.textContent = 'Não salvei: ' + e.message; }
+    };
+  }
   el.querySelector('[data-act="zebraclr"]').onclick = () => { (ev.fights || []).forEach((f, i) => { el.querySelector(`[data-i="${i}"][data-k="dog"]`).value = ''; }); dirty(); paintW(); el.querySelector('[data-zout]').textContent = 'Zebras removidas. Depois é só Salvar.'; };
   el.querySelector('[data-act="paste"]').onclick = () => { const b = el.querySelector('[data-pastebox]'); b.hidden = !b.hidden; if (!b.hidden) el.querySelector('[data-paste]').focus(); };
   el.querySelector('[data-act="pasteclose"]').onclick = () => { el.querySelector('[data-pastebox]').hidden = true; };
