@@ -215,7 +215,7 @@ button,.card,.hero,.donebox,.donebox .evrow,.fight.vis,.evline,.pd,.cal{box-shad
       <label>Nome do evento</label><input id="evName" placeholder="UFC 330: Poatan x Ankalaev">
       <div class="row">
         <div class="grow"><label>Data do evento</label><input id="evDate" type="date"></div>
-        <div class="grow"><label>Palpites fecham em (horário de Brasília) — use o horário da luta principal; as lutas com horário fecham sozinhas na hora delas</label><input id="evLock" type="datetime-local"></div>
+        <div class="grow"><label>Palpites fecham em (horário de Brasília) — coloque o horário em que o EVENTO começa (1ª luta). Regra: tudo fecha no início do evento</label><input id="evLock" type="datetime-local"></div>
       </div>
       <label>Lutas (uma por linha, no formato <b>Lutador A x Lutador B</b>, e se quiser o horário no fim: <b>- 23:30</b>). Comece pela luta principal: as 2 primeiras ficam como principais (vale palpite de round).</label>
       <textarea id="evFights" placeholder="Alex Pereira x Magomed Ankalaev - 01:00&#10;Charles Oliveira x Arman Tsarukyan - 00:30"></textarea>
@@ -502,6 +502,8 @@ function locksOf(date, fights) {
   return o;
 }
 // mesma coisa em fila (ordem de início), que é o formato que as regras do banco conseguem conferir rápido
+// regra: os palpites fecham quando o EVENTO começa (o que vier primeiro: o horário de fechamento ou a 1ª luta com horário)
+const inicioEv = (lock, locks) => { const v = Math.min(lock || Infinity, ...Object.values(locks || {}).filter(Boolean)); return isFinite(v) ? v : lock; };
 function lockLists(locks) { const e = Object.entries(locks).sort((a, b) => a[1] - b[1]); return { lockSeq: e.map(x => x[0]), lockAt: e.map(x => x[1]) }; }
 // fotos ficam em bolao/{evento}/img/all, fora do documento do evento: o jogo só baixa quando precisa
 const imgRef = id => db.collection('bolao').doc(id).collection('img').doc('all');
@@ -536,7 +538,7 @@ $('btnCreate').onclick = async () => {
   if (!fights.length || fights.includes(null)) return say('Confira as lutas: uma por linha, no formato "Lutador A x Lutador B".');
   fights.forEach((f, i) => { f.main = i < 2; f.rounds = i === 0 ? 5 : 3; });
   $('btnCreate').disabled=true;
-  try { await db.collection('bolao').add({ name, date: brt(date + 'T12:00'), lock, status: 'open', season: date.slice(0, 7), boost: 1, fights, locks: locksOf(brt(date + 'T12:00'), fights), ...lockLists(locksOf(brt(date + 'T12:00'), fights)) }); say('Evento criado. Abra o card em Eventos para editar as lutas.'); clearDraft(); loadEvents(); }
+  try { await db.collection('bolao').add({ name, date: brt(date + 'T12:00'), lock: inicioEv(lock, locksOf(brt(date + 'T12:00'), fights)), status: 'open', season: date.slice(0, 7), boost: 1, fights, locks: locksOf(brt(date + 'T12:00'), fights), ...lockLists(locksOf(brt(date + 'T12:00'), fights)) }); say('Evento criado. Abra o card em Eventos para editar as lutas.'); clearDraft(); loadEvents(); }
   catch (e) { say('Não salvou: ' + e.message); } finally { $('btnCreate').disabled=false; }
 };
 
@@ -562,7 +564,7 @@ $('bulkPrev').onclick = async () => {
 };
 $('bulkGo').onclick = async () => {
   const ok = bulkList.filter(e => !e.err && !e.skip); if (!ok.length) return; $('bulkGo').disabled = true; let n = 0; $('bulkTxt').readOnly=true;$('bulkPrev').disabled=true;
-  try { for (const e of ok) { const d0 = brt(e.date + 'T12:00'); await db.collection('bolao').add({ name: e.name, date: d0, lock: e.lock, status: 'open', season: e.date.slice(0, 7), boost: 1, fights: e.fights, locks: locksOf(d0, e.fights), ...lockLists(locksOf(d0, e.fights)) }); e.skip=true; n++; }
+  try { for (const e of ok) { const d0 = brt(e.date + 'T12:00'); await db.collection('bolao').add({ name: e.name, date: d0, lock: inicioEv(e.lock, locksOf(d0, e.fights)), status: 'open', season: e.date.slice(0, 7), boost: 1, fights: e.fights, locks: locksOf(d0, e.fights), ...lockLists(locksOf(d0, e.fights)) }); e.skip=true; n++; }
     $('bulkOut').innerHTML = `✅ ${n} ${n === 1 ? 'evento criado' : 'eventos criados'}. Fotos e arte você coloca em cada card.`; $('bulkTxt').value = ''; $('bulkGo').hidden = true; loadEvents(); }
   catch (err) { $('bulkOut').textContent = `Criei ${n}, parei no erro: ${err.message}`; }
   $('bulkGo').disabled = false;$('bulkTxt').readOnly=false;$('bulkPrev').disabled=false;
@@ -766,7 +768,8 @@ function eventCard(id, ev) {
       <label class="stsel"><span>Status</span><select data-k="status" style="width:auto"><option value="open">Aberto</option><option value="closed">Fechado</option><option value="done">Encerrado</option></select></label></div>
     <p class="muted donehint" data-donehint hidden>✅ Ao salvar como <b>Encerrado</b>, este evento sai daqui e vai pra lista compacta de Encerrados (os jogadores veem só o resumo).</p>
     <img class="poster" data-poster alt="" hidden>
-    <div class="evinfo"><span>🔒 Palpites fecham <b>${esc(fmtBrt(ev.lock))}</b></span><span>🥊 ${F0.length} lutas</span></div>
+    <div class="evinfo"><span>${(ev.lock || 0) <= Date.now() ? '🔒 Palpites <b>fechados</b> desde' : '⏳ Palpites fecham'} <b>${esc(fmtBrt(ev.lock))}</b>${ev.lockManual ? ' <span class="muted">(definido na mão)</span>' : ''}</span><span>🥊 ${F0.length} lutas</span>
+      ${(ev.lock || 0) > Date.now() ? '<button type="button" class="ghost sm" data-act="fechapal">🔒 Fechar palpites agora</button>' : '<button type="button" class="ghost sm" data-act="abrepal">🔓 Reabrir palpites</button>'}</div>
     <details class="evset" data-edbox><summary>✏️ Editar evento <span class="muted">nome, data, fechamento, lutas (adicionar, tirar, mudar a ordem)</span></summary>
     <div class="row"><div class="grow"><label>Nome do evento</label><input data-ed="name" maxlength="80"></div></div>
     <div class="row"><div class="grow"><label>Data do evento</label><input type="date" data-ed="date"></div><div class="grow"><label>Palpites fecham em (horário de Brasília)</label><input type="datetime-local" data-ed="lock"></div></div>
@@ -893,6 +896,24 @@ function eventCard(id, ev) {
   };
   // v5.49: trocar lutador (substituto de última hora). O id da luta continua o mesmo: palpites feitos nesse lado passam pro novo nome.
   // excluir uma luta do evento (luta caiu e não vai ter substituto)
+  // fechar / reabrir palpites na mão (ex.: evento adiantou ou atrasou). Vale no servidor: o Firestore só aceita palpite antes de "lock".
+  const fp = el.querySelector('[data-act="fechapal"]'), ap = el.querySelector('[data-act="abrepal"]');
+  if (fp) fp.onclick = async () => {
+    if (!confirm(`Fechar os palpites de ${ev.name} AGORA?\nNinguém mais consegue palpitar nem mudar palpite. Dá pra reabrir depois.`)) return;
+    fp.disabled = true;
+    try { const now = Date.now(); await db.collection('bolao').doc(id).set({ lock: now, lockManual: true, lockPrev: ev.lock || 0 }, { merge: true }); ev.lock = now; ev.lockManual = true; say('🔒 Palpites fechados.'); setOpen(id, true); loadEvents(); }
+    catch (e) { fp.disabled = false; alert('Não fechei: ' + e.message); }
+  };
+  if (ap) ap.onclick = async () => {
+    const pad = n => String(n).padStart(2, '0'), d = new Date(Math.max(Date.now() + 60 * 6e4, ev.lockPrev || 0) - 3 * 36e5);
+    const sug = `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+    const v = (prompt('Reabrir os palpites até quando? (dia/mês hora:min, horário de Brasília)\nLutas que já passaram do horário delas continuam fechadas.', sug) || '').trim(); if (!v) return;
+    const m = v.match(/^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})$/); if (!m) return alert('Use o formato 05/12 20:30.');
+    const y = new Date().getFullYear(); let ms = Date.UTC(y, +m[2] - 1, +m[1], +m[3] + 3, +m[4]); if (ms < Date.now() - 30 * 864e5) ms = Date.UTC(y + 1, +m[2] - 1, +m[1], +m[3] + 3, +m[4]);
+    if (ms <= Date.now()) return alert('Esse horário já passou.');
+    try { await db.collection('bolao').doc(id).set({ lock: ms, lockManual: true, status: 'open' }, { merge: true }); ev.lock = ms; say('🔓 Palpites reabertos até ' + fmtBrt(ms) + '.'); setOpen(id, true); loadEvents(); }
+    catch (e) { alert('Não reabri: ' + e.message); }
+  };
   el.querySelectorAll('[data-delfight]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.delfight, f = ev.fights[i]; if (!f) return;
     if (!el.querySelector('[data-unsaved]').hidden && !confirm('Este card tem mudanças não salvas, que vão se perder. Continuar mesmo assim?')) return;
@@ -945,7 +966,7 @@ function eventCard(id, ev) {
       const d0 = brt(date + 'T12:00');
       out.textContent = 'Salvando…';
       try {
-        await db.collection('bolao').doc(id).set({ name, date: d0, lock, season: date.slice(0, 7), fights, locks: locksOf(d0, fights), ...lockLists(locksOf(d0, fights)) }, { merge: true });
+        await db.collection('bolao').doc(id).set({ name, date: d0, lock: inicioEv(lock, locksOf(d0, fights)), lockManual: false, season: date.slice(0, 7), fights, locks: locksOf(d0, fights), ...lockLists(locksOf(d0, fights)) }, { merge: true });
         const teveRes = tiradas.some(f => f.w);
         out.textContent = '✅ Evento atualizado.' + (teveRes ? ' Uma luta tirada tinha resultado: clique em 🔄 Recalcular ranking.' : '');
         setTimeout(loadEvents, teveRes ? 2500 : 600);
@@ -995,7 +1016,8 @@ function eventCard(id, ev) {
   const saveCard = async () => {
     await imageLoad;if(!imagesReady)return;
     const fights = (ev.fights || []).map((f, i) => { const q = k => el.querySelector(`[data-i="${i}"][data-k="${k}"]`); const o = { id: f.id, a: f.a, b: f.b, main: q('main').checked, rounds: +q('rounds').value || 3 }; const cat = q('cat').value; if (cat) o.cat = cat; const dog = q('dog').value, w = q('w').value, m = q('m').value, r = q('r').value, t = q('t').value; if (dog) o.dog = dog; if (w) o.w = w; if (w && w !== 'nc' && m) o.m = m; if (w && w !== 'nc' && r && (m === 'ko' || m === 'sub')) o.r = +r; if (t) o.t = t; return o; });
-    const data = { fights, status: el.querySelector('[data-k="status"]').value, mc: Math.max(1, Math.min(15, +el.querySelector('[data-k="mc"]').value || 5)), resH: Math.max(1, Math.min(72, +el.querySelector('[data-k="resH"]').value || 12)), season: ev.season || new Date(ev.date || Date.now()).toISOString().slice(0, 7), poster: removeField(), locks: locksOf(ev.date, fights), ...lockLists(locksOf(ev.date, fights)) };
+    const lockNovo = ev.lockManual ? ev.lock : inicioEv(ev.lock, locksOf(ev.date, fights));
+    const data = { lock: lockNovo, fights, status: el.querySelector('[data-k="status"]').value, mc: Math.max(1, Math.min(15, +el.querySelector('[data-k="mc"]').value || 5)), resH: Math.max(1, Math.min(72, +el.querySelector('[data-k="resH"]').value || 12)), season: ev.season || new Date(ev.date || Date.now()).toISOString().slice(0, 7), poster: removeField(), locks: locksOf(ev.date, fights), ...lockLists(locksOf(ev.date, fights)) };
     out.textContent = 'Salvando…'; let kb = 0;
     try { const r = await saveImgs(id, img, fights); kb = r.kb; data.imgAt = r.at; await db.collection('bolao').doc(id).set(data, { merge: true }); const changed = resKey(ev.fights) !== resKey(fights); ev.fights = fights; ev.poster = img.poster; el.querySelector('[data-unsaved]').hidden = true; out.textContent = `✅ Salvo (fotos: ${kb} KB).`;
       // resultado novo ou alterado: o ranking já sai junto, sem precisar de outro clique
