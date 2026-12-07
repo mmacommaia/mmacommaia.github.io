@@ -235,6 +235,10 @@ button,.card,.hero,.donebox,.donebox .evrow,.fight.vis,.evline,.pd,.cal{box-shad
       <p class="muted">Procura o nome em todos os eventos e mostra em qual conta (uid) estão os palpites. Se o jogador reinstalou o jogo, ele ganha uma conta nova: aqui você copia os palpites antigos pra conta atual (os originais ficam onde estão).</p>
       <div class="row"><input id="achaNome" placeholder="Nome ou parte do nome (ex.: maia)" class="grow"><button id="achaGo">Procurar</button></div>
       <div id="achaOut" class="muted" style="margin-top:8px"></div></div>
+    <div class="card" id="repBox"><b style="font-size:17px">🧹 Contas repetidas (todos os jogadores)</b>
+      <p class="muted">Acha quem tem o mesmo nome em contas diferentes (reinstalou o jogo) e junta tudo na conta mais recente. Nomes padrão (Usuário, Jogador) ficam de fora. Contas que palpitaram no MESMO evento podem ser duas pessoas: essas vêm desmarcadas pra você conferir. No fim, também reserva o nome de cada jogador (nome único).</p>
+      <div class="row"><button id="repGo">🔍 Procurar contas repetidas</button></div>
+      <div id="repOut" class="muted" style="margin-top:8px"></div></div>
     <div class="card gkcard" id="gkBox"><div class="row"><b class="grow" style="font-size:17px">🔑 API do Google (Gemini) <span class="muted" id="gkInfo"></span></b></div>
       <p class="muted">Serve pra ler os prints dos resultados. A chave fica guardada só neste navegador, neste PC (não vai pro Firebase nem pro código do jogo). Pode colocar mais de uma, uma por linha: se a 1ª der erro ou acabar a cota, uso a próxima. <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Pegar uma chave no Google AI Studio ↗</a></p>
       <label>Chave(s) da API</label><textarea id="gkKeys" rows="2" spellcheck="false" autocomplete="off" style="width:100%;font-family:monospace;-webkit-text-security:disc" placeholder="Cole aqui: AIza…"></textarea>
@@ -578,6 +582,47 @@ function parseBulk(txt) {
 let bulkList = [];
 // 🔎 achar palpites de um jogador em todos os eventos (e juntar contas, se ele reinstalou o jogo)
 let achaRes = null;
+// 🧹 contas repetidas de todos os jogadores: agrupa pelo nome (sem acento/maiúscula/espaço) e junta na conta mais recente
+const NOME_LIVRE = ['usuario', 'jogador', 'player', 'user', 'jugador'];
+const nomeKey = n => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 24);
+$('repGo').onclick = async () => {
+  const out = $('repOut'), bt = $('repGo'); bt.disabled = true; out.textContent = 'Lendo todos os eventos e palpites…';
+  try {
+    const profs = {}; (await db.collection('bolao_user').get()).forEach(d => { profs[d.id] = d.data(); });
+    const evs = (await db.collection('bolao').get()).docs.map(d => ({ id: d.id, ...d.data() }));
+    const acc = {}; // uid -> { nome, evs:Set, ult }
+    for (const e of evs) { (await db.collection('bolao').doc(e.id).collection('picks').get()).forEach(d => { const p = d.data();
+      const a = acc[d.id] = acc[d.id] || { uid: d.id, nome: String((profs[d.id] && profs[d.id].name) || p.name || ''), evs: new Set(), ult: 0 };
+      a.evs.add(e.id); a.ult = Math.max(a.ult, e.date || 0); }); }
+    for (const [uid, pr] of Object.entries(profs)) if (!acc[uid] && pr.name) acc[uid] = { uid, nome: pr.name, evs: new Set(), ult: 0 };
+    const grupos = {}; for (const a of Object.values(acc)) { const k = nomeKey(a.nome); if (!k || NOME_LIVRE.includes(k)) continue; (grupos[k] = grupos[k] || []).push(a); }
+    const evNome = Object.fromEntries(evs.map(e => [e.id, e.name]));
+    const rep = Object.entries(grupos).filter(([, L]) => L.length > 1).map(([k, L]) => {
+      L.sort((a, b) => b.ult - a.ult || ((profs[b.uid] || {}).at || 0) - ((profs[a.uid] || {}).at || 0));
+      const vistos = new Set(); let junta = false; for (const a of L) for (const e of a.evs) { if (vistos.has(e)) junta = true; vistos.add(e); }
+      return { k, L, marcado: !junta }; });
+    const unicos = Object.entries(grupos).filter(([, L]) => L.length === 1);
+    out.innerHTML = `<p><b>${rep.length ? '⚠️ ' + rep.length + ' nome(s) com mais de uma conta' : '✅ Nenhuma conta repetida'}</b> · ${unicos.length} jogador(es) com nome único</p>` + rep.map((g, i) => `<label style="display:block;border:1px solid #ddd;border-radius:10px;padding:8px;margin:6px 0"><input type="checkbox" data-g="${i}" ${g.marcado ? 'checked' : ''}> <b>${esc(g.L[0].nome)}</b>${g.marcado ? '' : ' <span style="color:#c0392b">· palpitaram no mesmo evento: confira se é a mesma pessoa</span>'}
+      ${g.L.map((a, j) => `<div style="margin-left:22px">${j === 0 ? '⭐ fica' : '↪️ junta'} <code>${esc(a.uid.slice(0, 8))}…</code> ${esc(a.nome)} · ${[...a.evs].map(e => esc(evNome[e] || e)).join(', ') || 'sem palpite'}</div>`).join('')}</label>`).join('')
+      + `<div class="row"><button id="repJunta">🔗 Juntar marcados e reservar os nomes</button></div>`;
+    $('repJunta').onclick = async () => {
+      const marc = [...out.querySelectorAll('input[data-g]:checked')].map(x => rep[+x.dataset.g]);
+      if (!confirm(`Juntar ${marc.length} jogador(es) e reservar os nomes de todos? Não dá pra desfazer pelo admin.`)) return;
+      $('repJunta').disabled = true; const mexidos = new Set(); let mov = 0, apag = 0, res = 0;
+      try {
+        for (const g of marc) { const alvo = g.L[0];
+          for (const v of g.L.slice(1)) for (const e of v.evs) { const ref = db.collection('bolao').doc(e).collection('picks');
+            if (!alvo.evs.has(e)) { const d = (await ref.doc(v.uid).get()).data(); if (d) { await ref.doc(alvo.uid).set(Object.assign({}, d, { movidoDe: v.uid, movidoEm: Date.now() })); alvo.evs.add(e); mov++; } }
+            else apag++;
+            await ref.doc(v.uid).delete(); mexidos.add(e); } }
+        // nome único: reserva pra conta que fica (repetidos juntados) e pra quem já era único
+        const donos = marc.map(g => [g.k, g.L[0].uid]).concat(unicos.map(([k, L]) => [k, L[0].uid])).filter(([k]) => /^[a-z0-9]{2,24}$/.test(k));
+        for (const [k, uid] of donos) { const r = db.collection('bolao_nome').doc(k); const x = await r.get(); if (!x.exists) { await r.set({ uid, at: Date.now() }); res++; } }
+        out.insertAdjacentHTML('beforeend', `<p>✅ Palpites movidos: ${mov} · duplicados apagados: ${apag} · nomes reservados: ${res}.</p>${mexidos.size ? `<p><b>Agora abra estes eventos e clique em 🔄 Recalcular ranking:</b> ${[...mexidos].map(e => esc(evNome[e] || e)).join(', ')}.</p>` : ''}`);
+      } catch (e) { out.insertAdjacentHTML('beforeend', `<p>❌ Parei no meio: ${esc(e.message)}${/permission/i.test(e.message) ? ' (publique as regras novas do Firestore primeiro)' : ''}. Procure de novo pra ver como ficou.</p>`); $('repJunta').disabled = false; }
+    };
+  } catch (e) { out.textContent = 'Erro: ' + e.message; } finally { bt.disabled = false; }
+};
 $('achaGo').onclick = async () => {
   const q = $('achaNome').value.trim().toLowerCase(), out = $('achaOut'); if (q.length < 2) return out.textContent = 'Digite pelo menos 2 letras.';
   out.textContent = 'Procurando em todos os eventos…'; $('achaGo').disabled = true;
