@@ -264,9 +264,9 @@ button,.card,.hero,.donebox,.donebox .evrow,.fight.vis,.evline,.pd,.cal{box-shad
         <div class="grow"><label>Intersticial a cada (min de jogo, 10–120)</label><input id="cfInterMin" type="number" min="10" max="120"></div>
       </div>
       <label>📣 Aviso na tela inicial da carreira (deixe em branco pra não mostrar)</label>
-      <input id="cfAvPt" placeholder="Português: Card do UFC 330 aberto! Faça seus palpites no Bolão.">
-      <input id="cfAvEn" placeholder="English" style="margin-top:6px">
-      <input id="cfAvEs" placeholder="Español" style="margin-top:6px">
+      <input id="cfAvPt" placeholder="Cole o aviso em qualquer idioma: Card do UFC 330 aberto! Faça seus palpites no Bolão.">
+      <div class="row" style="margin-top:6px"><button type="button" class="ghost" id="cfAvTr">🌐 Traduzir pra todos os idiomas do jogo</button><span class="muted grow" id="cfAvTrOut"></span></div>
+      <details id="cfAvLangs" style="margin-top:6px"><summary class="muted">Ver / editar as traduções (<span id="cfAvN">0</span> de 11)</summary><div id="cfAvBox"></div></details>
       <div class="row">
         <div class="grow"><label>Mostrar a partir de</label><input id="cfAvStart" type="datetime-local"></div>
         <div class="grow"><label>Até</label><input id="cfAvEnd" type="datetime-local"></div>
@@ -582,6 +582,41 @@ function parseBulk(txt) {
 let bulkList = [];
 // 🔎 achar palpites de um jogador em todos os eventos (e juntar contas, se ele reinstalou o jogo)
 let achaRes = null;
+// 🌐 aviso em todos os idiomas do jogo (o jogo usa o do idioma do jogador; sem tradução, mostra o português)
+const AV_LANGS = [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['id', 'Bahasa Indonesia'], ['ja', '日本語'], ['ko', '한국어'], ['pl', 'Polski'], ['ru', 'Русский'], ['th', 'ไทย'], ['zh', '中文']];
+$('cfAvBox').innerHTML = AV_LANGS.map(([c, n]) => `<input data-avl="${c}" placeholder="${n}" maxlength="220" style="margin-top:6px">`).join('');
+const avIn = c => document.querySelector(`[data-avl="${c}"]`);
+const avConta = () => { $('cfAvN').textContent = AV_LANGS.filter(([c]) => avIn(c).value.trim()).length; };
+$('cfAvBox').addEventListener('input', avConta);
+$('cfAvPt').addEventListener('input', () => { if (AV_LANGS.some(([c]) => avIn(c).value.trim())) $('cfAvTrOut').textContent = '⚠️ Mudou o texto: clique em Traduzir de novo.'; });
+async function geminiJSON(prompt) {
+  const keys = geminiKeys(), models = geminiModels(); let last = 'nenhuma chave salva (⚙️ Ajustes → 🔑 API do Google)';
+  const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } };
+  for (let ki = 0; ki < keys.length; ki++) for (const model of models) {
+    let r; try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[ki] }, body: JSON.stringify(body) }); } catch (e) { last = 'sem internet'; continue; }
+    if (!r.ok) { last = `chave ${ki + 1}, ${model}: erro ${r.status}`; continue; }
+    const j = await r.json(); const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('');
+    try { return JSON.parse(raw.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { last = model + ': resposta fora do formato'; }
+  }
+  throw new Error(last);
+}
+$('cfAvTr').onclick = async () => {
+  const txt = $('cfAvPt').value.trim(), out = $('cfAvTrOut'); if (!txt) return out.textContent = 'Cole o aviso primeiro.';
+  $('cfAvTr').disabled = true; out.textContent = 'Identificando o idioma e traduzindo…';
+  try {
+    const R = await geminiJSON(`Você traduz avisos curtos de um jogo de celular de MMA ("MMA - Rumo à Glória"). O texto abaixo pode estar em qualquer idioma.
+Texto: «${txt}»
+1) Diga em que idioma ele está (código: pt, en, es, fr, de, id, ja, ko, pl, ru, th, zh ou outro).
+2) Traduza para TODOS estes idiomas: pt (português do Brasil), en, es (espanhol latino), fr, de, id, ja, ko, pl, ru, th, zh (chinês simplificado).
+Regras: tom animado de jogo, natural em cada país; mantenha emojis, números, datas e nomes próprios (lutadores, eventos como "UFC 335"); "Bolão" vira o termo local para bolão de palpites; no máximo 200 caracteres cada; não invente informação.
+Responda SOMENTE JSON: {"lang":"..","t":{"pt":"..","en":"..","es":"..","fr":"..","de":"..","id":"..","ja":"..","ko":"..","pl":"..","ru":"..","th":"..","zh":".."}}`);
+    const T = (R && R.t) || {}; if (!T.pt) throw new Error('resposta sem tradução');
+    $('cfAvPt').value = String(T.pt).slice(0, 220); for (const [c] of AV_LANGS) avIn(c).value = String(T[c] || '').slice(0, 220);
+    avConta(); $('cfAvLangs').open = true;
+    out.textContent = `✅ Idioma detectado: ${R.lang || '?'}. ${AV_LANGS.filter(([c]) => avIn(c).value).length + 1} idiomas prontos. Confira e clique em Salvar ajustes.`;
+  } catch (e) { out.textContent = '❌ Não traduzi: ' + e.message; } finally { $('cfAvTr').disabled = false; }
+};
+
 // 🧹 contas repetidas de todos os jogadores: agrupa pelo nome (sem acento/maiúscula/espaço) e junta na conta mais recente
 const NOME_LIVRE = ['usuario', 'jogador', 'jogadora', 'player', 'user', 'jugador', 'игрок', 'igrok', 'joueur', 'spieler', 'giocatore', 'pemain', 'oyuncu'];
 const nomeKey = n => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 24);
@@ -1293,7 +1328,7 @@ async function loadCfg() {
   for (const k of Object.keys(D)) if (dd[k] !== undefined) D[k] = dd[k] && typeof dd[k] === 'object' && D[k] ? Object.assign({}, D[k], dd[k]) : dd[k];
   $('cfAdsOn').value = D.ads.enabled === false ? '0' : '1'; $('cfPerDay').value = D.ads.perDay; $('cfGap').value = D.ads.gapMin; $('cfMinF').value = D.ads.minFights; $('cfInterId').value = D.ads.interId || ''; $('cfInterMin').value = D.ads.interMin || 15;
   $('cfHour').value = D.lembretes.hour; $('cfBoom').value = D.boom.chance;
-  const av = D.aviso || {}; $('cfAvPt').value = av.pt || ''; $('cfAvEn').value = av.en || ''; $('cfAvEs').value = av.es || ''; $('cfAvStart').value = toLocal(av.start); $('cfAvEnd').value = toLocal(av.end);
+  const av = D.aviso || {}; $('cfAvPt').value = av.pt || ''; for (const [c] of AV_LANGS) avIn(c).value = av[c] || ''; avConta(); $('cfAvStart').value = toLocal(av.start); $('cfAvEnd').value = toLocal(av.end);
   $('cfJson').value = JSON.stringify(CFG_DOC, null, 1);
 }
 $('btnCfg').onclick = async () => {
@@ -1305,8 +1340,8 @@ $('btnCfg').onclick = async () => {
   doc.defaults.boom = Object.assign({}, doc.defaults.boom, { chance: num('cfBoom', 0.14) });
   const pt = $('cfAvPt').value.trim();
   const iso = v => v ? new Date(v).toISOString() : undefined;
-  if (pt) { const old = (CFG_DOC && CFG_DOC.defaults && CFG_DOC.defaults.aviso) || {}; const same = old.pt === pt && old.en === $('cfAvEn').value.trim() && old.es === $('cfAvEs').value.trim();
-    doc.defaults.aviso = { id: same && old.id ? old.id : 'a' + Date.now().toString(36), pt: pt.slice(0, 220), en: $('cfAvEn').value.trim().slice(0, 220) || undefined, es: $('cfAvEs').value.trim().slice(0, 220) || undefined, start: iso($('cfAvStart').value), end: iso($('cfAvEnd').value) }; }
+  if (pt) { const old = (CFG_DOC && CFG_DOC.defaults && CFG_DOC.defaults.aviso) || {}; const same = old.pt === pt && AV_LANGS.every(([c]) => (old[c] || '') === avIn(c).value.trim());
+    doc.defaults.aviso = { id: same && old.id ? old.id : 'a' + Date.now().toString(36), pt: pt.slice(0, 220), ...Object.fromEntries(AV_LANGS.map(([c]) => [c, avIn(c).value.trim().slice(0, 220) || undefined])), start: iso($('cfAvStart').value), end: iso($('cfAvEnd').value) }; }
   else doc.defaults.aviso = null;
   const d = new Date(); doc.version = d.toISOString().slice(0, 10) + '.' + d.getHours() + d.getMinutes();
   const json = JSON.stringify(doc); if (json.length > 60000) { $('cfgMsg').textContent = 'Grande demais (máx. 60 mil caracteres).'; return; }
