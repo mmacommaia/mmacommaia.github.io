@@ -231,6 +231,10 @@ button,.card,.hero,.donebox,.donebox .evrow,.fight.vis,.evline,.pd,.cal{box-shad
     </div>
     <div class="pane" data-pane="ranking" hidden><h2>Ranking</h2><div id="rankPane"><p class="muted">Carregando…</p></div></div>
     <div class="pane" data-pane="ajustes" hidden><h2>Ajustes</h2>
+    <div class="card" id="achaBox"><b style="font-size:17px">🔎 Achar palpites de um jogador</b>
+      <p class="muted">Procura o nome em todos os eventos e mostra em qual conta (uid) estão os palpites. Se o jogador reinstalou o jogo, ele ganha uma conta nova: aqui você copia os palpites antigos pra conta atual (os originais ficam onde estão).</p>
+      <div class="row"><input id="achaNome" placeholder="Nome ou parte do nome (ex.: maia)" class="grow"><button id="achaGo">Procurar</button></div>
+      <div id="achaOut" class="muted" style="margin-top:8px"></div></div>
     <div class="card gkcard" id="gkBox"><div class="row"><b class="grow" style="font-size:17px">🔑 API do Google (Gemini) <span class="muted" id="gkInfo"></span></b></div>
       <p class="muted">Serve pra ler os prints dos resultados. A chave fica guardada só neste navegador, neste PC (não vai pro Firebase nem pro código do jogo). Pode colocar mais de uma, uma por linha: se a 1ª der erro ou acabar a cota, uso a próxima. <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Pegar uma chave no Google AI Studio ↗</a></p>
       <label>Chave(s) da API</label><textarea id="gkKeys" rows="2" spellcheck="false" autocomplete="off" style="width:100%;font-family:monospace;-webkit-text-security:disc" placeholder="Cole aqui: AIza…"></textarea>
@@ -572,6 +576,40 @@ function parseBulk(txt) {
   return out;
 }
 let bulkList = [];
+// 🔎 achar palpites de um jogador em todos os eventos (e juntar contas, se ele reinstalou o jogo)
+let achaRes = null;
+$('achaGo').onclick = async () => {
+  const q = $('achaNome').value.trim().toLowerCase(), out = $('achaOut'); if (q.length < 2) return out.textContent = 'Digite pelo menos 2 letras.';
+  out.textContent = 'Procurando em todos os eventos…'; $('achaGo').disabled = true;
+  try {
+    const profs = {}; try { (await db.collection('bolao_user').get()).forEach(d => { profs[d.id] = d.data(); }); } catch (e) { }
+    const evs = (await db.collection('bolao').get()).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || 0) - (a.date || 0));
+    const linhas = [], uids = {};
+    for (const e of evs) { const ps = await db.collection('bolao').doc(e.id).collection('picks').get();
+      ps.forEach(d => { const p = d.data(), nome = String((profs[d.id] && profs[d.id].name) || p.name || ''); if (!nome.toLowerCase().includes(q)) return;
+        const n = Object.values(p.picks || {}).filter(k => k && k.w).length; linhas.push({ ev: e, uid: d.id, nome, n, pts: p.pts });
+        const u = uids[d.id] = uids[d.id] || { uid: d.id, nome, evs: 0, ult: 0 }; u.evs++; u.ult = Math.max(u.ult, e.date || 0); }); }
+    for (const u of Object.values(uids)) { try { const st = await db.collection('bolao_stat').doc(u.uid).get(); u.hist = st.exists ? Object.keys(st.data().hist || {}).length : 0; } catch (e) { u.hist = '?'; } }
+    achaRes = { evs, linhas, uids };
+    if (!linhas.length) return out.innerHTML = 'Não achei esse nome em nenhum palpite. Tente só o sobrenome ou o @.';
+    const U = Object.values(uids).sort((a, b) => b.ult - a.ult);
+    out.innerHTML = `<p><b>${U.length === 1 ? '✅ Uma conta só' : '⚠️ ' + U.length + ' contas diferentes com esse nome'}</b></p>
+      <table class="rktab"><thead><tr><th>Evento</th><th>Conta</th><th>Nome</th><th>Palpites</th><th>Pts</th></tr></thead><tbody>${linhas.map(l => `<tr><td>${esc(l.ev.name)}</td><td><code>${esc(l.uid.slice(0, 8))}…</code></td><td>${esc(l.nome)}</td><td>${l.n}</td><td>${l.pts ?? '—'}</td></tr>`).join('')}</tbody></table>
+      <p class="muted">Histórico no perfil do jogo: ${U.map(u => `<code>${esc(u.uid.slice(0, 8))}…</code> ${u.hist} evento(s)`).join(' · ')}</p>
+      ${U.length > 1 ? `<div class="row"><span>Copiar os palpites antigos para a conta</span><select id="achaAlvo">${U.map(u => `<option value="${esc(u.uid)}">${esc(u.uid.slice(0, 8))}… (${esc(u.nome)}, ${u.evs} evento(s))</option>`).join('')}</select><button id="achaJunta">🔗 Juntar contas</button></div><p class="muted">A primeira da lista é a mais recente (a que o jogo usa hoje). Depois, abra cada evento listado e clique em 🔄 Recalcular ranking.</p>`
+        : `<p class="muted">Se os eventos aparecem aqui mas o jogo mostra "sem palpite", abra cada evento e clique em 🔄 Recalcular ranking: isso refaz o histórico do perfil.</p>`}`;
+    const bt = $('achaJunta'); if (bt) bt.onclick = async () => {
+      const alvo = $('achaAlvo').value, tem = new Set(linhas.filter(l => l.uid === alvo).map(l => l.ev.id)), feitos = [];
+      if (!confirm('Copiar para essa conta os palpites dos eventos em que ela ainda não tem palpite?')) return;
+      bt.disabled = true;
+      try { for (const l of linhas) { if (l.uid === alvo || tem.has(l.ev.id)) continue; tem.add(l.ev.id);
+          const ref = db.collection('bolao').doc(l.ev.id).collection('picks'); const d = (await ref.doc(l.uid).get()).data();
+          await ref.doc(alvo).set(Object.assign({}, d, { movidoDe: l.uid, movidoEm: Date.now() })); feitos.push(l.ev.name); }
+        out.insertAdjacentHTML('beforeend', `<p>✅ Copiei ${feitos.length} evento(s): ${feitos.map(esc).join(', ') || 'nenhum (já estava tudo na conta)'}. Agora abra cada um em Eventos e clique em 🔄 Recalcular ranking.</p>`); }
+      catch (e) { out.insertAdjacentHTML('beforeend', `<p>❌ Não copiei: ${esc(e.message)}</p>`); bt.disabled = false; }
+    };
+  } catch (e) { out.textContent = 'Erro: ' + e.message; } finally { $('achaGo').disabled = false; }
+};
 $('bulkTxt').oninput=()=>{bulkList=[];$('bulkOut').textContent='';$('bulkGo').hidden=true;};
 $('bulkPrev').onclick = async () => {
   const originalText=$('bulkTxt').value;bulkList = parseBulk(originalText); const have = new Set(); try { (await db.collection('bolao').get()).forEach(d => have.add(String(d.data().name || '').trim().toLowerCase())); } catch (e) { $('bulkOut').textContent='Não consegui conferir os eventos cadastrados. Tente novamente.';$('bulkGo').hidden=true;return; }
