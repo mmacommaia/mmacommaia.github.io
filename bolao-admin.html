@@ -39,7 +39,7 @@
   .face.has { border: 2px solid var(--gold); font-size: 0; }
   .face:hover { border-color: var(--gold); }
   .time { width: 92px !important; flex: none; }
-  .poster { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; display: block; margin: 8px 0; background: #0b141e; }
+  .poster { width: 100%; aspect-ratio: 12 / 5; object-fit: cover; border-radius: 10px; display: block; margin: 8px 0; background: #0b141e; }
   .unsaved { color: var(--red); font-size: 13px; }
   dialog { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 16px; width: min(380px, 94vw); }
   dialog::backdrop { background: #000a; }
@@ -519,22 +519,41 @@ const CATS = ['Peso-palha', 'Peso-mosca', 'Peso-galo', 'Peso-pena', 'Peso-leve',
 const fmtDay = ms => ms ? new Date(ms).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const fmtBrt = ms => { if (!ms) return '—'; const d = new Date(ms - 3 * 3600e3); return d.toISOString().slice(0, 16).replace('T', ' ') + ' (Brasília)'; };
 
-// odds no fim da linha ("A x B - 16:50 | +120 / -145") ou junto do nome ("A (+120) x B (-145)"): a zebra é quem tem a odd maior
+// formato aceito (as partes depois do "|" podem vir em qualquer ordem e são opcionais):
+//   === UFC 335: Oliveira x Lopes | 2026-12-12 | 19:10      ← cabeçalho (nome | data | hora opcional)
+//   Charles Oliveira x Diego Lopes - 00:50 | Peso-Leve | -150 / +125
+// também vale odds junto do nome: "A (+120) x B (-145)". A zebra é quem tem a odd maior (+).
+const semAc = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+const catDe = x => { const k = semAc(x); if (!k.startsWith('peso') && !/feminino|casado/.test(k)) return ''; return CATS.find(c => semAc(c) === k) || CATS.find(c => semAc(c) === 'peso' + k.replace(/^peso/, '')) || ''; };
+const cabecalho = l => { const [name, date, hm] = l.replace(/^=+/, '').split('|').map(x => (x || '').trim()); return { name, date, hm }; };
 const parseFights = txt => {
-  const L = String(txt || '').split('\n').map(l => l.trim()).filter(Boolean), odds = [];
-  const clean = L.map(l => { let o = null; const m = l.match(/\s*\|\s*([+-]?\d{2,4})\s*[\/|x]\s*([+-]?\d{2,4})\s*$/i);
-    if (m) { o = [+m[1], +m[2]]; l = l.slice(0, m.index); }
-    else { const n = [...l.matchAll(/\s*\(([+-]\d{2,4})\)/g)]; if (n.length === 2) { o = [+n[0][1], +n[1][1]]; l = l.replace(/\s*\([+-]\d{2,4}\)/g, ''); } }
-    odds.push(o); return l; });
+  const L = String(txt || '').split('\n').map(l => l.trim()).filter(Boolean), extra = []; let header = null;
+  const clean = [];
+  for (let l of L) {
+    if (l.startsWith('===')) { header = header || cabecalho(l); continue; }
+    const partes = l.split('|').map(x => x.trim()); l = partes.shift(); const o = { odds: null, cat: '', t: '' };
+    for (const x of partes) { if (!x) continue;
+      const od = x.match(/^([+-]?\d{2,4}|-+)\s*[\/x]\s*([+-]?\d{2,4}|-+)$/i);
+      if (od) { if (/\d/.test(od[1]) && /\d/.test(od[2])) o.odds = [+od[1], +od[2]]; continue; }
+      const tm = x.match(/^(\d{1,2})[:h](\d{2})$/); if (tm) { o.t = x; continue; }
+      const c = catDe(x); if (c) o.cat = c; }
+    if (!o.odds) { const n = [...l.matchAll(/\s*\(([+-]\d{2,4})\)/g)]; if (n.length === 2) { o.odds = [+n[0][1], +n[1][1]]; l = l.replace(/\s*\([+-]\d{2,4}\)/g, ''); } }
+    if (o.t && !/\d{1,2}[:h]\d{2}\s*$/.test(l)) l += ' - ' + o.t;
+    extra.push(o); clean.push(l); }
   const F = parseFights0(clean.join('\n'));
-  F.forEach((f, i) => { const o = odds[i]; if (f && o && o[0] !== o[1]) f.dog = o[0] > o[1] ? 'a' : 'b'; });
-  return F;
+  F.forEach((f, i) => { const o = extra[i]; if (!f || !o) return; if (o.odds && o.odds[0] !== o.odds[1]) f.dog = o.odds[0] > o.odds[1] ? 'a' : 'b'; if (o.cat) f.cat = o.cat; });
+  F.header = header; return F;
 };
+// hora do cabeçalho: madrugada (antes do meio-dia) num card que tem luta à tarde/noite = dia seguinte (mesma regra das lutas)
+const lockCab = (date, hm, fights) => { if (!date || !hm) return 0; const [hh] = hm.split(':').map(Number); let ms = brt(date + 'T' + hm.padStart(5, '0')); if (hh < 12 && fights.some(f => f && parseInt(f.t || '') >= 12)) ms += 864e5; return ms; };
 const parseFights0 = txt => txt.split('\n').map(l => l.trim()).filter(Boolean).map((l, i) => { let t = ''; const tm = l.match(/\s*[-–|@]\s*(\d{1,2})[:h](\d{2})\s*$/); if (tm) { if (+tm[1]>23 || +tm[2]>59) return null; t = tm[1].padStart(2, '0') + ':' + tm[2]; l = l.slice(0, tm.index); } const p = l.split(/\s+(?:x|vs\.?|X|VS)\s+/); if (p.length !== 2) return null; const o = { id: 'f' + (i + 1), a: p[0].trim(), b: p[1].trim() }; if (t) o.t = t; return o; });
 $('btnCreate').onclick = async () => {
-  const name = $('evName').value.trim(), date = $('evDate').value, lock = brt($('evLock').value);
-  const fights = parseFights($('evFights').value);
-  if (!name || !date || !lock) return say('Preencha nome, data e quando os palpites fecham.');
+  const fights = parseFights($('evFights').value), H = fights.header || {};
+  if (H.name && !$('evName').value.trim()) $('evName').value = H.name;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(H.date || '') && !$('evDate').value) $('evDate').value = H.date;
+  const name = $('evName').value.trim(), date = $('evDate').value;
+  const lock = $('evLock').value ? brt($('evLock').value) : (lockCab(date, H.hm, fights) || Math.min(...Object.values(locksOf(brt(date + 'T12:00'), fights)), Infinity));
+  if (!name || !date || !isFinite(lock) || !lock) return say('Preencha nome e data, e a hora em que os palpites fecham (ou coloque o horário nas lutas).');
   if (!fights.length || fights.includes(null)) return say('Confira as lutas: uma por linha, no formato "Lutador A x Lutador B".');
   fights.forEach((f, i) => { f.main = i < 2; f.rounds = i === 0 ? 5 : 3; });
   $('btnCreate').disabled=true;
@@ -547,9 +566,9 @@ function parseBulk(txt) {
   const out = []; let cur = null;
   for (const raw of String(txt || '').split('\n')) { const l = raw.trim(); if (!l) continue;
     if (l.startsWith('===')) { const [name, date, hm] = l.replace(/^=+/, '').split('|').map(x => (x || '').trim()); cur = { name, date, hm, lines: [], err: '' }; out.push(cur);
-      if (!name) cur.err = 'sem nome'; else if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) cur.err = 'data no formato AAAA-MM-DD'; else if (!/^\d{1,2}:\d{2}$/.test(hm || '')) cur.err = 'hora no formato HH:MM'; else if (+hm.split(':')[0]>23||+hm.split(':')[1]>59) cur.err='horário fora do intervalo'; else {const parsed=new Date(date+'T12:00:00Z');if(isNaN(parsed)||parsed.toISOString().slice(0,10)!==date)cur.err='data inexistente';} continue; }
+      if (!name) cur.err = 'sem nome'; else if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) cur.err = 'data no formato AAAA-MM-DD'; else if (hm && !/^\d{1,2}:\d{2}$/.test(hm)) cur.err = 'hora no formato HH:MM'; else if (hm && (+hm.split(':')[0]>23||+hm.split(':')[1]>59)) cur.err='horário fora do intervalo'; else {const parsed=new Date(date+'T12:00:00Z');if(isNaN(parsed)||parsed.toISOString().slice(0,10)!==date)cur.err='data inexistente';} continue; }
     if (cur) cur.lines.push(l); }
-  for (const e of out) { e.fights = parseFights(e.lines.join('\n')); if (!e.err && (!e.fights.length || e.fights.includes(null))) e.err = 'confira as lutas (Lutador A x Lutador B)'; if (!e.err) { e.fights.forEach((f, i) => { f.main = i < 2; f.rounds = i === 0 ? 5 : 3; }); e.lock = brt(e.date + 'T' + e.hm.padStart(5, '0')); } }
+  for (const e of out) { e.fights = parseFights(e.lines.join('\n')); if (!e.err && (!e.fights.length || e.fights.includes(null))) e.err = 'confira as lutas (Lutador A x Lutador B)'; if (!e.err) { e.fights.forEach((f, i) => { f.main = i < 2; f.rounds = i === 0 ? 5 : 3; }); e.lock = lockCab(e.date, e.hm, e.fights); if (!e.lock && !e.fights.some(f => f.t)) e.err = 'coloque a hora no cabeçalho ou nas lutas'; } }
   return out;
 }
 let bulkList = [];
@@ -559,7 +578,7 @@ $('bulkPrev').onclick = async () => {
   if(originalText!==$('bulkTxt').value)return;
   bulkList.forEach(e => { if(e.err)return; const key=e.name.toLowerCase(); if(have.has(key))e.skip=true; have.add(key); });
   const ok = bulkList.filter(e => !e.err && !e.skip);
-  $('bulkOut').innerHTML = bulkList.length ? bulkList.map(e => `<div class="evrow"><div class="evrow-i"><b>${e.err ? '❌' : e.skip ? '⏭️' : '✅'} ${esc(e.name || '(sem nome)')}</b><span class="muted">${e.err ? esc(e.err) : e.skip ? 'já existe, vou pular' : `${esc(e.date)} · fecha ${esc(e.hm)} · ${e.fights.length} lutas · principal: ${esc(e.fights[0].a)} x ${esc(e.fights[0].b)}${e.fights.some(f => f.dog) ? ` · 🦓 ${e.fights.filter(f => f.dog).length} zebras` : ''}`}</span></div></div>`).join('') : 'Nada pra criar: confira o formato.';
+  $('bulkOut').innerHTML = bulkList.length ? bulkList.map(e => `<div class="evrow"><div class="evrow-i"><b>${e.err ? '❌' : e.skip ? '⏭️' : '✅'} ${esc(e.name || '(sem nome)')}</b><span class="muted">${e.err ? esc(e.err) : e.skip ? 'já existe, vou pular' : `${esc(e.date)} · fecha ${esc(fmtBrt(inicioEv(e.lock, locksOf(brt(e.date + 'T12:00'), e.fights))))} · ${e.fights.length} lutas · principal: ${esc(e.fights[0].a)} x ${esc(e.fights[0].b)}${e.fights.some(f => f.dog) ? ` · 🦓 ${e.fights.filter(f => f.dog).length} zebras` : ''}`}</span></div></div>`).join('') : 'Nada pra criar: confira o formato.';
   $('bulkGo').hidden = !ok.length; $('bulkGo').textContent = `Criar ${ok.length} ${ok.length === 1 ? 'evento' : 'eventos'}`;
 };
 $('bulkGo').onclick = async () => {
@@ -781,7 +800,7 @@ function eventCard(id, ev) {
     <details class="evset"><summary>⚙️ Ajustes do card <span class="muted">arte, horários em sequência, imagem dos stories, prazo dos pontos</span></summary>
     <div class="row"><span class="muted">📸 Card principal (vai na imagem dos stories): as primeiras</span><input type="number" data-k="mc" min="1" max="15" value="${ev.mc || 5}" style="width:70px!important"><span class="muted">lutas</span></div>
     <div class="row"><span class="muted">⏳ Prometo os pontos em até</span><input type="number" data-k="resH" min="1" max="72" value="${ev.resH || 12}" style="width:70px!important"><span class="muted">horas depois da última luta (aparece pro jogador no app)</span></div>
-    <div class="row"><button class="ghost" data-act="poster">🖼️ Arte do evento</button><button class="ghost" data-act="noposter" hidden>Tirar arte</button></div>
+    <div class="row"><button class="ghost" data-act="poster">🖼️ Arte do evento</button><button class="ghost" data-act="ajposter" hidden>↔️ Posicionar arte</button><button class="ghost" data-act="noposter" hidden>Tirar arte</button></div>
     <div class="row" style="margin-top:8px"><span class="muted">⏰ Horários em sequência: 1ª luta do card (a de baixo) às</span><input type="time" class="time" data-seq-start value="20:00"><span class="muted">a cada</span><input type="number" class="time" data-seq-gap value="30" min="5" step="5" style="width:70px!important"><span class="muted">min (lutas de 5 rounds: 40 min)</span><button class="ghost" data-act="seq">Preencher</button></div>
     <div class="zebrabox"><b>🦓 Zebras do evento</b> <span class="muted">cole os nomes de quem é zebra (um por linha ou separados por vírgula, pode ser só o sobrenome) ou a lista de odds do card inteiro: eu marco quem tem a odd maior (+).</span>
       <textarea data-zebras rows="3" placeholder="Ex.: Islam Dulatov&#10;Chokheli, Stirling"></textarea>
@@ -838,7 +857,7 @@ function eventCard(id, ev) {
       if (k === 'm') b.disabled = !(w === 'a' || w === 'b'); if (k === 'r') { b.disabled = !(m === 'ko' || m === 'sub'); b.hidden = +b.dataset.v > rd; } }); }); };
   const paint = () => {
     const p = el.querySelector('[data-poster]'); p.hidden = !img.poster; if (img.poster) p.src = img.poster;
-    el.querySelector('[data-act="noposter"]').hidden = !img.poster;
+    el.querySelector('[data-act="noposter"]').hidden = !img.poster; el.querySelector('[data-act="ajposter"]').hidden = !img.poster;
     el.querySelectorAll('[data-face]').forEach(d => { const s = img.fights[+d.dataset.i]['img' + d.dataset.face.toUpperCase()]; d.style.backgroundImage = s ? `url("${s}")` : ''; d.classList.toggle('has', !!s); });
   };
   paint(); paintW();
@@ -859,7 +878,8 @@ function eventCard(id, ev) {
     slot['img' + side] = res || '';
     paint(); dirty();
   });
-  el.querySelector('[data-act="poster"]').onclick = async () => { const file = await pickFile(); if (!file) return; try { img.poster = await toDataUrl(await loadImg(file), 900, 900, 'image/jpeg', 0.82); paint(); dirty(); } catch (e) { out.textContent = 'Não abriu a imagem: ' + e.message; } };
+  el.querySelector('[data-act="poster"]').onclick = async () => { const file = await pickFile(); if (!file) return; try { const u = await recortaArte(await loadImg(file)); if (!u) return; img.poster = u; paint(); dirty(); } catch (e) { out.textContent = 'Não abri a imagem: ' + e.message; } };
+  el.querySelector('[data-act="ajposter"]').onclick = async () => { if (!img.poster) return; try { const u = await recortaArte(await loadImg(img.poster)); if (!u) return; img.poster = u; paint(); dirty(); } catch (e) { out.textContent = 'Não abri a arte: ' + e.message; } };
   el.querySelector('[data-act="noposter"]').onclick = () => { img.poster = ''; paint(); dirty(); };
   el.querySelector('[data-act="seq"]').onclick = () => {
     const [h, m] = el.querySelector('[data-seq-start]').value.split(':').map(Number); const gap = +el.querySelector('[data-seq-gap]').value || 30;
@@ -944,12 +964,12 @@ function eventCard(id, ev) {
   { const q = k => el.querySelector(`[data-ed="${k}"]`), pad = n => String(n).padStart(2, '0');
     const loc = ms => { if (!ms) return ''; const d = new Date(ms - 3 * 36e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
     q('name').value = ev.name || ''; q('date').value = loc(ev.date).slice(0, 10); q('lock').value = loc(ev.lock);
-    const fillEd = () => { q('fights').value = (ev.fights || []).map(f => `${f.a} x ${f.b}`).join('\n'); };
+    const fillEd = () => { q('fights').value = (ev.fights || []).map(f => `${f.a} x ${f.b}${f.t ? ' - ' + f.t : ''}${f.cat ? ' | ' + f.cat : ''}`).join('\n'); };
     fillEd(); el.querySelector('[data-edbox]').addEventListener('toggle', e => { if (e.target.open) fillEd(); }); // sempre com os nomes atuais (ex.: depois de um ✏️ Trocar)
     el.querySelector('[data-act="edsave"]').onclick = async () => {
       const out = el.querySelector('[data-edout]'), name = q('name').value.trim(), date = q('date').value, lock = brt(q('lock').value);
       if (!name || !date || !lock) return out.textContent = 'Preencha nome, data e quando os palpites fecham.';
-      const linhas = parseFights0(q('fights').value);
+      const linhas = parseFights(q('fights').value);
       if (!linhas.length || linhas.includes(null)) return out.textContent = 'Confira as lutas: uma por linha, "Lutador A x Lutador B".';
       const key = (a, b) => [a, b].map(x => x.toLowerCase().trim()).sort().join('|'), velhas = {};
       (ev.fights || []).forEach(f => { velhas[key(f.a, f.b)] = f; });
@@ -959,8 +979,8 @@ function eventCard(id, ev) {
         const k = key(l.a, l.b), v = velhas[k];
         if (v && !usadas.has(k)) { usadas.add(k); const o = Object.assign({}, v); if (o.a.toLowerCase().trim() !== l.a.toLowerCase().trim()) { // invertida: troca os lados junto
             o.a = v.b; o.b = v.a; for (const c of ['w', 'dog']) if (o[c] === 'a') o[c] = 'b'; else if (o[c] === 'b') o[c] = 'a'; }
-          if (l.t) o.t = l.t; return o; }
-        const o = { id: 'f' + (++maxId), a: l.a, b: l.b, main: i < 2, rounds: i === 0 ? 5 : 3 }; if (l.t) o.t = l.t; return o; });
+          if (l.t) o.t = l.t; if (l.cat) o.cat = l.cat; if (l.dog) o.dog = o.a === l.a ? l.dog : (l.dog === 'a' ? 'b' : 'a'); return o; }
+        const o = { id: 'f' + (++maxId), a: l.a, b: l.b, main: i < 2, rounds: i === 0 ? 5 : 3 }; if (l.t) o.t = l.t; if (l.cat) o.cat = l.cat; if (l.dog) o.dog = l.dog; return o; });
       const tiradas = (ev.fights || []).filter(f => !usadas.has(key(f.a, f.b)));
       if (tiradas.length && !confirm(`Vou tirar do evento: ${tiradas.map(f => f.a + ' x ' + f.b).join(', ')}.\nOs palpites dessas lutas deixam de contar. Continuar?`)) return;
       const d0 = brt(date + 'T12:00');
@@ -1091,6 +1111,38 @@ function eventCard(id, ev) {
 function pickFile() { return new Promise(res => { const fp = $('filePick'); fp.value = ''; fp.onchange = () => res(fp.files[0] || null); fp.click(); }); }
 function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('formato não suportado')); im.src = typeof src === 'string' ? src : URL.createObjectURL(src); }); }
 // webp mantém a transparência do PNG e fica bem leve; se o navegador não fizer webp, cai pra png
+// ✂️ recorte da arte do evento: você arrasta e dá zoom dentro da moldura (formato do topo do bolão no jogo, 12:5)
+function recortaArte(im) {
+  return new Promise(res => {
+    const W = 1200, H = 500, box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,10,16,.88);display:flex;align-items:center;justify-content:center;padding:16px';
+    box.innerHTML = `<div style="background:#0f1b27;border:1px solid #2b3d50;border-radius:14px;padding:14px;width:min(820px,100%);color:#e8eef5">
+      <b>↔️ Posicione a arte</b> <span style="opacity:.7">arraste a imagem e use o zoom. O que ficar dentro da moldura é o que aparece no jogo.</span>
+      <canvas width="${W}" height="${H}" style="width:100%;aspect-ratio:12/5;margin:10px 0;border-radius:10px;cursor:grab;touch-action:none;background:#0b141e;display:block"></canvas>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>🔍</span><input type="range" min="100" max="400" value="100" style="flex:1;min-width:140px">
+      <button type="button" data-x="fit" class="ghost sm">Encaixar</button><button type="button" data-x="no" class="ghost sm">Cancelar</button><button type="button" data-x="ok">✅ Usar assim</button></div></div>`;
+    document.body.appendChild(box);
+    const cv = box.querySelector('canvas'), c = cv.getContext('2d'), zr = box.querySelector('input');
+    const base = Math.max(W / im.width, H / im.height); let z = 1, x = 0, y = 0;
+    const lim = () => { const w = im.width * base * z, h = im.height * base * z; x = Math.min(0, Math.max(W - w, x)); y = Math.min(0, Math.max(H - h, y)); };
+    const centra = () => { z = 1; zr.value = 100; x = (W - im.width * base) / 2; y = (H - im.height * base) / 2; lim(); };
+    const draw = () => { c.fillStyle = '#0b141e'; c.fillRect(0, 0, W, H); c.drawImage(im, x, y, im.width * base * z, im.height * base * z);
+      c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 2; for (const k of [1, 2]) { c.beginPath(); c.moveTo(W * k / 3, 0); c.lineTo(W * k / 3, H); c.moveTo(0, H * k / 3); c.lineTo(W, H * k / 3); c.stroke(); } };
+    centra(); draw();
+    let arr = null; const esc = () => cv.width / cv.getBoundingClientRect().width;
+    cv.onpointerdown = e => { arr = { px: e.clientX, py: e.clientY, x, y }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+    cv.onpointermove = e => { if (!arr) return; const k = esc(); x = arr.x + (e.clientX - arr.px) * k; y = arr.y + (e.clientY - arr.py) * k; lim(); draw(); };
+    cv.onpointerup = cv.onpointercancel = () => { arr = null; cv.style.cursor = 'grab'; };
+    const zoom = (nz, cx = W / 2, cy = H / 2) => { nz = Math.max(1, Math.min(4, nz)); x = cx - (cx - x) * nz / z; y = cy - (cy - y) * nz / z; z = nz; zr.value = Math.round(z * 100); lim(); draw(); };
+    zr.oninput = () => zoom(zr.value / 100);
+    cv.onwheel = e => { e.preventDefault(); const r = cv.getBoundingClientRect(), k = esc(); zoom(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), (e.clientX - r.left) * k, (e.clientY - r.top) * k); };
+    const fim = v => { box.remove(); res(v); };
+    box.querySelector('[data-x="fit"]').onclick = () => { centra(); draw(); };
+    box.querySelector('[data-x="no"]').onclick = () => fim(null);
+    box.querySelector('[data-x="ok"]').onclick = () => { const o = document.createElement('canvas'); o.width = W; o.height = H; // redesenha sem a grade
+      const oc = o.getContext('2d'); oc.fillStyle = '#0b141e'; oc.fillRect(0, 0, W, H); oc.drawImage(im, x, y, im.width * base * z, im.height * base * z); fim(canvasUrl(o, 'image/jpeg', 0.84)); };
+  });
+}
 function canvasUrl(c, type, q) { const u = c.toDataURL(type, q); return u.startsWith('data:' + type) ? u : c.toDataURL('image/png'); }
 function toDataUrl(im, maxW, maxH, type = 'image/webp', q = 0.82) { const s = Math.min(1, maxW / im.width, maxH / im.height); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return canvasUrl(c, type, q); }
 // corta as bordas transparentes do PNG (sobra só o lutador)
@@ -1216,7 +1268,7 @@ let activeUid='',flashTimer;
 const draftIds=['evName','evDate','evLock','evFights'];
 const draftKey=()=>'bolao_draft_'+(DEMO?'demo':activeUid);
 function previewDraft(){
-  const lines=$('evFights').value.split('\n').filter(x=>x.trim()), fights=parseFights($('evFights').value);
+  const lines=$('evFights').value.split('\n').filter(x=>x.trim()&&!x.trim().startsWith('===')), fights=parseFights($('evFights').value);
   const errors=fights.flatMap((f,i)=>f?[]:[i+1]);
   $('draftPreview').classList.toggle('invalid',!!errors.length);
   $('draftPreview').textContent=errors.length?'Confira as linhas de luta '+errors.join(', ')+'. Use Lutador A x Lutador B.':fights.length?`${lines.length} ${lines.length===1?'luta':'lutas'} no card · Principal: ${fights[0].a} × ${fights[0].b}`:'A prévia aparece quando você inserir as lutas.';
