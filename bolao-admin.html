@@ -596,17 +596,24 @@ $('achaGo').onclick = async () => {
     out.innerHTML = `<p><b>${U.length === 1 ? '✅ Uma conta só' : '⚠️ ' + U.length + ' contas diferentes com esse nome'}</b></p>
       <table class="rktab"><thead><tr><th>Evento</th><th>Conta</th><th>Nome</th><th>Palpites</th><th>Pts</th></tr></thead><tbody>${linhas.map(l => `<tr><td>${esc(l.ev.name)}</td><td><code>${esc(l.uid.slice(0, 8))}…</code></td><td>${esc(l.nome)}</td><td>${l.n}</td><td>${l.pts ?? '—'}</td></tr>`).join('')}</tbody></table>
       <p class="muted">Histórico no perfil do jogo: ${U.map(u => `<code>${esc(u.uid.slice(0, 8))}…</code> ${u.hist} evento(s)`).join(' · ')}</p>
-      ${U.length > 1 ? `<div class="row"><span>Copiar os palpites antigos para a conta</span><select id="achaAlvo">${U.map(u => `<option value="${esc(u.uid)}">${esc(u.uid.slice(0, 8))}… (${esc(u.nome)}, ${u.evs} evento(s))</option>`).join('')}</select><button id="achaJunta">🔗 Juntar contas</button></div><p class="muted">A primeira da lista é a mais recente (a que o jogo usa hoje). Depois, abra cada evento listado e clique em 🔄 Recalcular ranking.</p>`
+      ${U.length > 1 ? `<div class="card" style="margin-top:8px"><b>🔗 Juntar contas</b>
+        <p class="muted">1) Escolha a conta que o jogo usa HOJE (é a do perfil que aparece no celular). 2) Marque as contas antigas que são da mesma pessoa. Os palpites delas são MOVIDOS pra conta de hoje; se a conta de hoje já tem palpite naquele evento, o dela vale e o antigo é apagado (assim ninguém aparece duas vezes no ranking).</p>
+        <div class="row"><span>Conta de hoje:</span><select id="achaAlvo">${U.map(u => `<option value="${esc(u.uid)}">${esc(u.uid.slice(0, 8))}… (${esc(u.nome)}, ${u.evs} evento(s), ${u.hist} no histórico)</option>`).join('')}</select></div>
+        <div id="achaVelhas"></div><button id="achaJunta">🔗 Mover palpites pra conta de hoje</button></div>`
         : `<p class="muted">Se os eventos aparecem aqui mas o jogo mostra "sem palpite", abra cada evento e clique em 🔄 Recalcular ranking: isso refaz o histórico do perfil.</p>`}`;
+    const pintaVelhas = () => { const alvo = $('achaAlvo').value, a = uids[alvo]; $('achaVelhas').innerHTML = U.filter(u => u.uid !== alvo).map(u => `<label style="display:block;margin:6px 0"><input type="checkbox" value="${esc(u.uid)}" ${u.nome.toLowerCase() === a.nome.toLowerCase() ? 'checked' : ''}> ${esc(u.uid.slice(0, 8))}… <b>${esc(u.nome)}</b> · ${u.evs} evento(s)${u.nome.toLowerCase() === a.nome.toLowerCase() ? '' : ' <span class="muted">(nome diferente: só marque se for a mesma pessoa)</span>'}</label>`).join(''); };
+    if ($('achaAlvo')) { $('achaAlvo').onchange = pintaVelhas; pintaVelhas(); }
     const bt = $('achaJunta'); if (bt) bt.onclick = async () => {
-      const alvo = $('achaAlvo').value, tem = new Set(linhas.filter(l => l.uid === alvo).map(l => l.ev.id)), feitos = [];
-      if (!confirm('Copiar para essa conta os palpites dos eventos em que ela ainda não tem palpite?')) return;
-      bt.disabled = true;
-      try { for (const l of linhas) { if (l.uid === alvo || tem.has(l.ev.id)) continue; tem.add(l.ev.id);
-          const ref = db.collection('bolao').doc(l.ev.id).collection('picks'); const d = (await ref.doc(l.uid).get()).data();
-          await ref.doc(alvo).set(Object.assign({}, d, { movidoDe: l.uid, movidoEm: Date.now() })); feitos.push(l.ev.name); }
-        out.insertAdjacentHTML('beforeend', `<p>✅ Copiei ${feitos.length} evento(s): ${feitos.map(esc).join(', ') || 'nenhum (já estava tudo na conta)'}. Agora abra cada um em Eventos e clique em 🔄 Recalcular ranking.</p>`); }
-      catch (e) { out.insertAdjacentHTML('beforeend', `<p>❌ Não copiei: ${esc(e.message)}</p>`); bt.disabled = false; }
+      const alvo = $('achaAlvo').value, velhas = [...$('achaVelhas').querySelectorAll('input:checked')].map(x => x.value);
+      if (!velhas.length) return alert('Marque pelo menos uma conta antiga.');
+      if (!confirm(`Mover os palpites de ${velhas.length} conta(s) pra ${alvo.slice(0, 8)}…? Isso não dá pra desfazer pelo admin.`)) return;
+      bt.disabled = true; const tem = new Set(linhas.filter(l => l.uid === alvo).map(l => l.ev.id)), movidos = [], apagados = [], mexidos = new Set();
+      try { for (const l of linhas) { if (!velhas.includes(l.uid)) continue; const ref = db.collection('bolao').doc(l.ev.id).collection('picks');
+          if (!tem.has(l.ev.id)) { const d = (await ref.doc(l.uid).get()).data(); await ref.doc(alvo).set(Object.assign({}, d, { movidoDe: l.uid, movidoEm: Date.now() })); tem.add(l.ev.id); movidos.push(l.ev.name); }
+          else apagados.push(l.ev.name);
+          await ref.doc(l.uid).delete(); mexidos.add(l.ev.name); }
+        out.insertAdjacentHTML('beforeend', `<p>✅ Movi: ${movidos.map(esc).join(', ') || 'nada'}.${apagados.length ? ' Apaguei duplicados (a conta de hoje já tinha): ' + apagados.map(esc).join(', ') + '.' : ''}</p><p><b>Agora abra estes eventos e clique em 🔄 Recalcular ranking:</b> ${[...mexidos].map(esc).join(', ')}.</p>`); }
+      catch (e) { out.insertAdjacentHTML('beforeend', `<p>❌ Parei no meio: ${esc(e.message)}. Procure de novo pra ver como ficou.</p>`); bt.disabled = false; }
     };
   } catch (e) { out.textContent = 'Erro: ' + e.message; } finally { $('achaGo').disabled = false; }
 };
