@@ -1,8 +1,142 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MMA - Rumo à Glória</title>
-<style>body{font:17px/1.6 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:48px 20px;background:#0a131c;color:#e9eef3;text-align:center}h1{font-size:34px;margin:0 0 8px;color:#e8b44a}a{color:#e8b44a}.b{display:inline-block;margin:20px 0;padding:14px 24px;background:#e8b44a;color:#14110a;border-radius:10px;font-weight:700;text-decoration:none}small{color:#9aa8b8}</style></head><body>
-<h1>MMA - Rumo à Glória</h1>
-<p>Jogo de carreira de MMA: do amador à MMA World League. Treine, lute, cuide da vida e vá atrás do cinturão.</p>
-<a class="b" href="https://play.google.com/store/apps/details?id=com.mmacommaia.mma_rumo_a_gloria">Baixar na Google Play</a>
-<p><a href="privacidade.html">Política de privacidade</a> · <a href="https://instagram.com/mmacommaia">@mmacommaia</a></p>
-<small>Feito por MMA com Maia</small>
-</body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MMA - Rumo à Glória: jogo de carreira de MMA no celular</title>
+<meta name="description" content="Crie seu lutador ou sua lutadora, treine, escolha as lutas e viva cada round até o cinturão. Jogo de carreira de MMA para Android, grátis, em 12 idiomas.">
+<link rel="canonical" href="https://mmacommaia.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MMA - Rumo à Glória">
+<meta property="og:description" content="Do primeiro treino ao cinturão: a sua carreira de MMA no celular.">
+<meta property="og:url" content="https://mmacommaia.github.io/">
+<meta property="og:image" content="https://mmacommaia.github.io/og-1200x630.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f1a26">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="preload" as="image" href="img/hero-800.webp" imagesrcset="img/hero-800.webp 800w, img/hero.webp 1200w" imagesizes="(min-width: 1000px) 1000px, 100vw">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"MMA - Rumo à Glória","url":"https://mmacommaia.github.io/","genre":["Simulação","Esporte"],"gamePlatform":"Android","operatingSystem":"Android","applicationCategory":"Game","inLanguage":["pt-BR","en","es","zh","ru","de","fr","ja","pl","ko","id","th"],"offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},"author":{"@type":"Organization","name":"MMA com Maia","sameAs":"https://www.instagram.com/mmacommaia/"},"installUrl":"https://play.google.com/store/apps/details?id=com.mmacommaia.mma_rumo_a_gloria"}
+</script>
+<style>
+  @font-face{font-family:"Oswald";src:url(fontes/oswald-700.woff2) format("woff2");font-weight:700;font-display:swap}
+  :root{--fundo:#0f1a26;--card:#16263a;--tinta:#e9eef3;--suave:#a9b8c8;--ouro:#e8b44a;--ouro2:#ffd27a;--max:1000px}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--fundo);color:var(--tinta);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--ouro)}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+  h1,h2,h3{font-family:Oswald,Impact,"Arial Narrow",sans-serif;font-weight:700;letter-spacing:.01em;line-height:1.08;text-transform:uppercase}
+  h1{font-size:clamp(2.1rem,8vw,3.6rem);margin:.3em 0 .35em}
+  h1 em{font-style:normal;color:var(--ouro)}
+  h2{font-size:clamp(1.6rem,5.5vw,2.4rem);margin:0 0 .5em}
+  h3{font-size:1.3rem;margin:0 0 .3em;color:var(--ouro)}
+  header{display:flex;justify-content:space-between;align-items:center;max-width:var(--max);margin:0 auto;padding:10px 20px}
+  header a{color:var(--tinta);text-decoration:none;font-weight:700;display:inline-block;padding:12px 0}
+  header .mini{color:var(--ouro)}
+  .hero-img{display:block;width:100%;max-width:var(--max);height:auto;margin:0 auto;border-radius:0 0 18px 18px}
+  .hero{padding:4px 0 40px}
+  .hero p.apoio{font-size:1.12rem;max-width:36em;margin:0 0 1.2em;color:#d4dde7}
+  .btn{display:inline-flex;align-items:center;gap:10px;background:var(--ouro);color:#14110a;font-weight:800;text-decoration:none;padding:16px 26px;border-radius:14px;min-height:52px;font-size:1.05rem;box-shadow:0 6px 0 #a87a1e}
+  .btn:active{transform:translateY(3px);box-shadow:0 3px 0 #a87a1e}
+  .btn:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  .micro{font-size:.92rem;color:var(--suave);margin-top:14px}
+  .micro a{display:inline-block;padding:12px 2px}
+  section{padding:44px 0}
+  .faixa{background:#122133}
+  .feat{display:grid;gap:22px;align-items:center;grid-template-columns:1fr}
+  .feat + .feat{margin-top:46px}
+  .feat figure{margin:0;display:flex;justify-content:center}
+  .feat img{width:min(300px,78vw);height:auto;border-radius:22px;border:3px solid #24384f;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+  .feat p{margin:0 0 .6em;color:#d4dde7}
+  .tag{display:inline-block;font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:#24384f;color:var(--ouro2);margin-bottom:8px}
+  .tag.prem{background:var(--ouro);color:#14110a}
+  .lista{list-style:none;padding:0;margin:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+  .lista li{background:var(--card);border-radius:14px;padding:16px 18px}
+  .lista b{display:block;color:var(--tinta)}
+  .lista span{color:var(--suave);font-size:.95rem}
+  details{border-bottom:1px solid #24384f;padding:6px 0}
+  summary{font-weight:700;cursor:pointer;min-height:48px;display:flex;align-items:center}
+  details p{margin:0 0 12px;color:#d4dde7}
+  .final{text-align:center}
+  .final p{color:#d4dde7;max-width:32em;margin:0 auto 1.2em}
+  footer{padding:30px 0 46px;font-size:.95rem;color:var(--suave)}
+  footer a{display:inline-block;padding:12px 0;margin-right:16px}
+  @media (min-width:820px){
+    .feat{grid-template-columns:1fr 1fr;gap:48px}
+    .feat.inv figure{order:2}
+    .hero .wrap{text-align:center}.hero p.apoio{margin-left:auto;margin-right:auto}
+  }
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><a href="./">MMA - Rumo à Glória</a><a class="mini" href="#baixar">Baixar grátis</a></header>
+<main>
+  <img class="hero-img" src="img/hero-800.webp" srcset="img/hero-800.webp 800w, img/hero.webp 1200w" sizes="(min-width: 1000px) 1000px, 100vw" width="1200" height="580" alt="Arte do jogo: um lutador treinando no saco de pancada, a caminhada até o cage e a comemoração com o cinturão" fetchpriority="high">
+  <section class="hero"><div class="wrap">
+    <h1>Do primeiro treino ao <em>cinturão</em></h1>
+    <p class="apoio">Crie seu lutador ou sua lutadora, treine, escolha as lutas e viva cada round. Uma carreira de MMA inteira no celular, com família, rivais, fama e dinheiro, em 12 idiomas.</p>
+    <a class="btn" data-cta href="https://play.google.com/store/apps/details?id=com.mmacommaia.mma_rumo_a_gloria">▶ Baixar grátis na Google Play</a>
+    <p class="micro">Para Android · Grátis para jogar · Premium opcional de compra única</p>
+  </div></section>
+
+  <section class="faixa"><div class="wrap">
+    <h2>O que você faz no jogo</h2>
+    <div class="feat">
+      <figure><img src="img/luta.webp" width="600" height="1000" loading="lazy" alt="Tela de luta: placar do round, barras de cabeça, gás, corpo e pernas e os dois lutadores no cage"></figure>
+      <div><span class="tag">Luta</span><h3>Cada round é seu</h3><p>Escolha o golpe em cada momento, administre o gás e ouça o córner entre os rounds. Nocaute bonito ganha replay em câmera lenta e cartão pra compartilhar nos stories.</p></div>
+    </div>
+    <div class="feat inv">
+      <figure><img src="img/lutadora.webp" width="600" height="1000" loading="lazy" alt="Luta entre duas lutadoras no cage, com o placar do primeiro round"></figure>
+      <div><span class="tag">Lutadoras</span><h3>Carreira masculina ou feminina</h3><p>Na criação, escolha lutador ou lutadora. A carreira feminina tem categorias, rankings e campeãs próprias, com narração e manchetes no feminino.</p></div>
+    </div>
+    <div class="feat">
+      <figure><img src="img/reinado.webp" width="600" height="583" loading="lazy" alt="Cartão Seu reinado: cinturão da Arena Selva, 29 semanas como campeão, 2 defesas e o desafiante número 1"></figure>
+      <div><span class="tag">Cinturão</span><h3>Seu reinado e a linhagem do cinturão</h3><p>Virou campeão? O jogo conta as semanas com o cinturão, as defesas e mostra o recorde da liga pra bater. Cada liga guarda quem já foi campeão e como ganhou o título.</p></div>
+    </div>
+    <div class="feat inv">
+      <figure><img src="img/historia.webp" width="600" height="1000" loading="lazy" alt="Cena do Modo História: o personagem Doca na laje da Vila, com a fala dele numa caixa de texto"></figure>
+      <div><span class="tag prem">Premium</span><h3>Modo História: A Garagem</h3><p>Três vidas, três finais. Comande a academia de um mestre e decida o destino de quem treina com você, capítulo por capítulo.</p></div>
+    </div>
+    <div class="feat">
+      <figure><img src="img/projeto.webp" width="600" height="930" loading="lazy" alt="Cartão do projeto social com as etapas tatame emprestado, turma de sábado, sede própria e bolsas de estudo"></figure>
+      <div><span class="tag">Dinheiro</span><h3>O que fazer com o dinheiro</h3><p>Abra um projeto social na sua cidade e veja os alunos crescerem nas notícias. Ou invista em casa, carro, negócios e na sua própria academia.</p></div>
+    </div>
+    <div class="feat inv">
+      <figure><img src="img/torneios.webp" width="600" height="1067" loading="lazy" alt="Tela do jogo com a medalha da Lotus Ring Series, um torneio de Muay Thai, com custo de inscrição e botão para se inscrever"></figure>
+      <div><span class="tag">Novo na 5.44</span><h3>Tatame e ringue além do MMA</h3><p>18 torneios de jiu-jitsu, wrestling e Muay Thai, com medalha, cinturão e rivais que estudam o seu jogo e voltam pra revanche. Um calendário mostra custos, datas e recuperação antes de você marcar a próxima luta.</p></div>
+    </div>
+  </div></section>
+
+  <section><div class="wrap">
+    <h2>Tem muito mais dentro</h2>
+    <ul class="lista">
+      <li><b>Família e Geração 2</b><span>Quando você se aposenta, seu filho ou sua filha pode seguir carreira (Premium).</span></li>
+      <li><b>Rivais com memória</b><span>O nêmesis volta, cobra a revanche e provoca no XMMA.</span></li>
+      <li><b>Corte de peso e camp</b><span>Semana da luta com balança, dieta e decisões que pesam no octógono.</span></li>
+      <li><b>Arena Online e Bolão</b><span>Lute contra os lutadores de outros jogadores e dê palpites com os amigos.</span></li>
+      <li><b>12 idiomas</b><span>Português, inglês, espanhol, chinês, russo, alemão, francês, japonês, polonês, coreano, indonésio e tailandês.</span></li>
+      <li><b>Mundo fictício</b><span>Ligas, lutadores e marcas são inventados. A história é sua.</span></li>
+    </ul>
+  </div></section>
+
+  <section class="faixa"><div class="wrap">
+    <h2>Perguntas frequentes</h2>
+    <details><summary>O jogo é grátis?</summary><p>Sim. Dá pra jogar a carreira inteira de graça. O Premium é uma compra única e opcional, com extras como o Modo História, a Geração 2 e mais carreiras salvas.</p></details>
+    <details><summary>Tem anúncio?</summary><p>Tem anúncios com prêmio, que você escolhe assistir, e de vez em quando um anúncio de tela cheia numa pausa (nunca no meio da luta). Quem tem Premium joga sem anúncios.</p></details>
+    <details><summary>Precisa de internet?</summary><p>A carreira fica salva no seu aparelho. A Arena Online, o Bolão e a carreira na nuvem usam internet.</p></details>
+    <details><summary>Tem lutadores e eventos de verdade?</summary><p>Não. Todas as ligas, lutadores e marcas do jogo são fictícios.</p></details>
+    <details><summary>Funciona no iPhone?</summary><p>Por enquanto o jogo é só para Android, na Google Play.</p></details>
+  </div></section>
+
+  <section class="final" id="baixar"><div class="wrap">
+    <h2>Sua carreira começa no primeiro treino</h2>
+    <p>Baixe, crie seu lutador e marque a primeira luta ainda hoje.</p>
+    <a class="btn" href="https://play.google.com/store/apps/details?id=com.mmacommaia.mma_rumo_a_gloria">▶ Baixar grátis na Google Play</a>
+    <p class="micro">Novidades do jogo no Instagram <a href="https://www.instagram.com/mmacommaia/">@mmacommaia</a></p>
+  </div></section>
+</main>
+<footer><div class="wrap">MMA - Rumo à Glória · por MMA com Maia<br><a href="privacidade.html">Política de privacidade</a><a href="termos.html">Termos de uso</a><a href="https://www.instagram.com/mmacommaia/">Instagram @mmacommaia</a></div></footer>
+</body>
+</html>
