@@ -94,6 +94,14 @@ body{padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left)
 .progress{margin:12px 0 8px}
 summary{padding-block:11px}
 }
+
+.url>svg{display:none}
+.url{gap:0;padding-left:8px}
+input{font-size:clamp(14px,4vw,16px);letter-spacing:-.025em}
+@media(max-width:350px){input{font-size:13px}#copy{width:44px}}
+.sheet{position:relative;width:min(100vw,calc((100svh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .5625));container-type:inline-size}
+.sheet img{width:100%;height:auto}
+.sheet a{position:absolute;left:18%;top:39.3%;width:51%;height:4.2%;background:#14222f;color:#edb749;font:700 2.8cqw/1 Arial,sans-serif;display:flex;align-items:center;justify-content:center;text-decoration:none}
 </style>
 <main>
 <header>
@@ -109,11 +117,11 @@ summary{padding-block:11px}
 <p>Abra o jogo em outra aba e volte aqui para ver o próximo passo. Se estiver em outro app, copie o link e cole no Safari.</p>
 <div class="url">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#249bff" stroke="white"/><path d="M5 19l5-9 4 4Z" fill="white" stroke="none"/><path d="M19 5l-5 9-4-4Z" fill="#ff4937" stroke="none"/></svg>
-<input aria-label="Endereço do jogo" value="rumoagloria.netlify.app" readonly>
+<input aria-label="Endereço do jogo" value="mmarumoagloriaapp.netlify.app" readonly>
 <button id="copy" aria-label="Copiar link" title="Copiar link"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5q0-3-3-3H5Q2 2 2 5v7q0 3 3 3"/></svg></button>
 </div>
 <span id="msg" role="status"></span>
-<a class="cta" href="https://rumoagloria.netlify.app/" target="_blank" rel="noopener noreferrer">Abrir o jogo <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+<a class="cta" href="https://mmarumoagloriaapp.netlify.app/" target="_blank" rel="noopener noreferrer">Abrir o jogo <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
 <button class="next">Próximo passo →</button>
 </div></details>
 <details>
@@ -146,7 +154,7 @@ summary{padding-block:11px}
 <a href="https://support.apple.com/pt-br/guide/iphone/iphea86e5236/ios" target="_blank" rel="noopener noreferrer">Ver instruções da Apple ↗</a>
 </footer>
 </main>
-<dialog aria-label="Guia completo"><img id="full" alt="Cartaz com os cinco passos para instalar o jogo"><button id="close">Fechar e voltar ao guia</button></dialog>
+<dialog aria-label="Guia completo"><div class="sheet"><img id="full" alt="Cartaz com os cinco passos para instalar o jogo"><a target="_blank" rel="noopener noreferrer" href="https://mmarumoagloriaapp.netlify.app/">mmarumoagloriaapp.netlify.app</a></div><button id="close">Fechar e voltar ao guia</button></dialog>
 <script>
 const $=s=>document.querySelector(s),steps=[...document.querySelectorAll('details')];
 $('#mini').src=$('#poster').src;
